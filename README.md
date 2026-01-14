@@ -1,4 +1,4 @@
-# Kütüphane Chatbot
+# Kutuphane_Chatbot
 
 Kütüphane hizmetleri ve politikaları hakkında sık sorulan sorulara hızlı erişim sağlayan PyQt5 tabanlı etkileşimli chatbot uygulaması.
 
