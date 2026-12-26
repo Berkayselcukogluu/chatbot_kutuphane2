@@ -1,14 +1,30 @@
+from pathlib import Path
 import sys
-from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
-                            QHBoxLayout, QLineEdit, QScrollArea, QLabel, QPushButton, QFrame)
-from PyQt5.QtCore import Qt, QTimer
+
+from PyQt5.QtCore import QTimer
 from PyQt5.QtGui import QFont, QIcon
+from PyQt5.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
 from chatbot_logic import ChatbotLogic
+
+BASE_DIR = Path(__file__).resolve().parent
+
 
 class ChatbotWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Onboarding Chatbot")
+        self.setWindowTitle("Kütüphane Chatbot")
         self.setGeometry(100, 100, 800, 831)
 
         # Aktif olan butonları takip etmek için liste
@@ -52,7 +68,11 @@ class ChatbotWindow(QMainWindow):
         self.input_layout.addWidget(self.message_input)
 
         self.send_button = QPushButton()
-        self.send_button.setIcon(QIcon("send_icon.png"))
+        icon_path = BASE_DIR / "send_icon.png"
+        if icon_path.exists():
+            self.send_button.setIcon(QIcon(str(icon_path)))
+        else:
+            self.send_button.setText("Gönder")
         self.send_button.setStyleSheet("""
             QPushButton {
                 background: #0078d7;
@@ -108,17 +128,17 @@ class ChatbotWindow(QMainWindow):
         self.current_category = None
         self.current_question = None
 
-        # ChatbotLogic'i başlat
-        self.chatbot = ChatbotLogic(self)
-
-        # Timer
+        # Timer (ChatbotLogic hata bildirimi eklemeden önce başlatılmalı)
         self.scroll_timer = QTimer()
         self.scroll_timer.setSingleShot(True)
         self.scroll_timer.timeout.connect(self.delayed_scroll)
 
+        # ChatbotLogic'i başlat
+        self.chatbot = ChatbotLogic(self)
+
         # Hoşgeldin mesajı
         self.welcome_message = (
-            "Merhaba, Kütüphane Dökümantasyon Daire Başkanlığına hoşgeldiniz. "
+            "Merhaba, Kütüphane Dokümantasyon Daire Başkanlığına hoş geldiniz. "
             "Hangi konuda size yardımcı olabilirim?"
         )
 
@@ -143,7 +163,6 @@ class ChatbotWindow(QMainWindow):
 
     def show_category_options(self):
         """Kategori seçeneklerini buton olarak göster"""
-        # Önceki seçenekleri devre dışı bırak
         self.disable_previous_options()
 
         options_widget = QWidget()
@@ -155,8 +174,9 @@ class ChatbotWindow(QMainWindow):
         for category in self.chatbot.get_categories():
             btn = QPushButton(category["title"])
             btn.setStyleSheet(self.option_button_style_active)
-            btn.clicked.connect(lambda checked, cat_id=category["id"]:
-                              self.category_selected(cat_id))
+            btn.clicked.connect(
+                lambda checked, cat_id=category["id"]: self.category_selected(cat_id)
+            )
             options_layout.addWidget(btn)
 
         self.scroll_area_layout.addWidget(options_widget)
@@ -165,7 +185,6 @@ class ChatbotWindow(QMainWindow):
 
     def show_question_options(self, category_id):
         """Seçilen kategorideki soruları buton olarak göster"""
-        # Önceki seçenekleri devre dışı bırak
         self.disable_previous_options()
 
         questions = self.chatbot.get_questions_by_category(category_id)
@@ -187,10 +206,15 @@ class ChatbotWindow(QMainWindow):
 
     def category_selected(self, category_id):
         """Kategori seçildiğinde çağrılır"""
-        self.current_category = category_id
-        category_title = next(cat["title"] for cat in self.chatbot.get_categories()
-                            if cat["id"] == category_id)
+        category_title = next(
+            (cat["title"] for cat in self.chatbot.get_categories() if cat["id"] == category_id),
+            None,
+        )
+        if category_title is None:
+            self.show_different_category_prompt()
+            return
 
+        self.current_category = category_id
         self.add_message(f"{category_title} konusunda hangi sorunuz var?", user=False)
         self.show_question_options(category_id)
 
@@ -204,7 +228,6 @@ class ChatbotWindow(QMainWindow):
 
     def show_continuation_options(self):
         """Devam seçeneklerini göster"""
-        # Önceki seçenekleri devre dışı bırak
         self.disable_previous_options()
 
         options_widget = QWidget()
@@ -213,15 +236,17 @@ class ChatbotWindow(QMainWindow):
         options_layout.setContentsMargins(0, 5, 0, 5)
         options_widget.setLayout(options_layout)
 
-        same_category_btn = QPushButton("Aynı konuda başka bir sorum var")
-        same_category_btn.setStyleSheet(self.option_button_style_active)
-        same_category_btn.clicked.connect(lambda: self.category_selected(self.current_category))
+        if self.current_category is not None:
+            same_category_btn = QPushButton("Aynı konuda başka bir sorum var")
+            same_category_btn.setStyleSheet(self.option_button_style_active)
+            same_category_btn.clicked.connect(
+                lambda: self.category_selected(self.current_category)
+            )
+            options_layout.addWidget(same_category_btn)
 
         different_category_btn = QPushButton("Başka bir konuda sorum var")
         different_category_btn.setStyleSheet(self.option_button_style_active)
         different_category_btn.clicked.connect(self.show_different_category_prompt)
-
-        options_layout.addWidget(same_category_btn)
         options_layout.addWidget(different_category_btn)
 
         self.scroll_area_layout.addWidget(options_widget)
@@ -298,6 +323,7 @@ class ChatbotWindow(QMainWindow):
         """Scroll alanını en alta kaydırır"""
         scroll_bar = self.scroll_area.verticalScrollBar()
         scroll_bar.setValue(scroll_bar.maximum())
+
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)

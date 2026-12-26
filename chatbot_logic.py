@@ -1,22 +1,35 @@
 # chatbot_logic.py
-import json
 from difflib import SequenceMatcher
-from typing import List, Tuple, Dict, Optional
+import json
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+BASE_DIR = Path(__file__).resolve().parent
+
 
 class ChatbotLogic:
-    def __init__(self, chat_window):
+    def __init__(self, chat_window=None, faq_path: Optional[Path] = None):
         self.chat_window = chat_window
+        self.faq_path = Path(faq_path) if faq_path is not None else BASE_DIR / "faq.json"
         self.faq_data = self.load_faq()
         self.similarity_threshold = 0.6
         # Düz soru-cevap listesi oluştur
         self.flat_qa_dict = self._flatten_faq()
 
+    def _notify_window(self, message: str) -> None:
+        if self.chat_window is not None and hasattr(self.chat_window, "add_message"):
+            self.chat_window.add_message(message, user=False)
+
     def load_faq(self) -> dict:
         try:
-            with open("faq.json", "r", encoding="utf-8") as file:
-                return json.load(file)
+            with open(self.faq_path, "r", encoding="utf-8") as file:
+                data = json.load(file)
+                return data if isinstance(data, dict) and "categories" in data else {"categories": {}}
         except FileNotFoundError:
-            self.chat_window.append("Sık sorulan sorular dosyası bulunamadı.")
+            self._notify_window("Sık sorulan sorular dosyası (faq.json) bulunamadı.")
+            return {"categories": {}}
+        except json.JSONDecodeError:
+            self._notify_window("Sık sorulan sorular dosyası (faq.json) geçerli bir JSON değil.")
             return {"categories": {}}
 
     def _flatten_faq(self) -> Dict[str, str]:
@@ -41,13 +54,13 @@ class ChatbotLogic:
             return {}
 
     def calculate_similarity(self, text1: str, text2: str) -> float:
-        text1 = ' '.join(text1.lower().split())
-        text2 = ' '.join(text2.lower().split())
+        text1 = " ".join(text1.lower().split())
+        text2 = " ".join(text2.lower().split())
         return SequenceMatcher(None, text1, text2).ratio()
 
     def preprocess_message(self, message: str) -> str:
         message = message.lower()
-        message = ' '.join(message.split())
+        message = " ".join(message.split())
         return message
 
     def find_best_matches(self, message: str, top_n: int = 3) -> List[Tuple[str, float]]:
@@ -63,7 +76,7 @@ class ChatbotLogic:
 
     def find_category_for_question(self, question: str) -> Optional[str]:
         """Bir sorunun hangi kategoride olduğunu bulur."""
-        for cat_id, category in self.faq_data["categories"].items():
+        for category in self.faq_data["categories"].values():
             if question in category["questions"]:
                 return category["title"]
         return None
@@ -97,8 +110,8 @@ class ChatbotLogic:
 
             return (
                 "Tam olarak ne demek istediğinizi anlayamadım. "
-                "Belki şunlardan birini sormak istemiş olabilirsiniz:\n\n" +
-                "\n".join(f"- {s}" for s in suggestions)
+                "Belki şunlardan birini sormak istemiş olabilirsiniz:\n\n"
+                + "\n".join(f"- {s}" for s in suggestions)
             )
 
         return (
